@@ -1,0 +1,29 @@
+@startuml
+!include _style.iuml
+title 全体構成
+
+actor "利用者\n（ブラウザ）" as user
+
+rectangle "Cloudflare" as cf #f8fafc {
+  rectangle "Cloudflare Access（Zero Trust）\n許可したメールの人だけ通す" as access #fff4e0
+  rectangle "Worker「__APP__」\nNext.js 16（OpenNext）\n画面を作る・Server Actions で更新" as worker #e8f1fb
+  rectangle "静的ファイル\n（JS・CSS）" as assets
+  database "D1「__APP__」\nSQLite・APAC\n業務データ" as d1
+}
+
+rectangle "開発者のMac" as dev #f8fafc {
+  rectangle "wrangler\ndeploy（公開）\nmigrations（DB変更）" as wrangler
+}
+
+rectangle "GitHub（予定）" as gh #f8fafc {
+  rectangle "GitHub Actions\nlint・型チェック・ビルド" as ci
+}
+
+user -down-> access : HTTPS
+access -down-> worker : 認証済みの\nリクエストだけ
+worker -right-> assets
+worker -down-> d1 : DB バインディング\n（公開の窓口なし）
+wrangler .right.> worker : 公開
+wrangler .right.> d1 : テーブル変更
+ci .left.> worker : 将来はここから公開
+@enduml

@@ -1,0 +1,18 @@
+@startuml
+!include _style.iuml
+title 公開までの流れ（今）
+
+|開発者のMac|
+start
+:コードを直す;
+:npm run check\n（型チェック・lint）;
+if (DB の形を変えた？) then (はい)
+  :npm run db:generate\n（マイグレーションSQLを作る）;
+  :npm run db:migrate:remote\n（本番 D1 に適用）;
+else (いいえ)
+endif
+:npm run deploy\n（型チェック → ビルド → アップロード）;
+|Cloudflare|
+:新しいバージョンの Worker が\n世界中の拠点で動き始める;
+stop
+@enduml

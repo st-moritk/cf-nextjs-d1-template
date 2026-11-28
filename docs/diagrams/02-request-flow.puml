@@ -1,0 +1,36 @@
+@startuml
+!include _style.iuml
+title データを更新するときの流れ（Access を設定した後）
+
+actor "利用者" as u
+participant "ブラウザ" as b
+participant "Cloudflare Access" as a #fff4e0
+participant "Worker\n（Next.js）" as w #e8f1fb
+database "D1" as d
+
+group 初回（またはセッション切れ）
+  u -> b : アプリのURLを開く
+  b -> a : HTTPS
+  a --> b : ログイン画面\n（メールアドレス入力）
+  u -> b : メールアドレス
+  b -> a : 
+  a -> u : 確認コードをメールで送る
+  u -> b : コードを入力
+  b -> a : 
+  a -> a : 許可リストに\nあるメールか確認
+  a --> b : 通行証の Cookie\n（CF_Authorization）
+end
+
+u -> b : 数量を直して「直す」
+b -> a : POST（通行証つき）
+a -> a : 通行証を確認
+a -> w : 通す（本人のメールを\nヘッダーに付ける）
+w -> w : 入力チェック\n（形・範囲）
+alt 入力がおかしい
+  w --> b : 更新しない
+else 選ばれている
+  w -> d : UPDATE items\n（数量・更新日時）
+  d --> w : OK
+  w --> b : 新しい一覧を返す
+end
+@enduml

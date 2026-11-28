@@ -1,0 +1,13 @@
+@startuml
+!include _style.iuml
+title 守りの層
+
+rectangle "① 通信\nHTTPS（Cloudflare が証明書を管理）" as l1 #f1f5f9
+rectangle "② 入口\nCloudflare Access：許可したメールの人だけ\nメールの確認コードで本人確認" as l2 #fff4e0
+rectangle "③ アプリ\n・Server Actions の入力チェック（形・範囲）\n・別サイトからの送信を拒否（Next.js の Origin チェック）" as l3 #e8f1fb
+rectangle "④ データ\n・D1 は Worker からしか触れない（公開の窓口なし）\n・必要と決まるまで個人情報は保存しない" as l4 #e8f6ec
+
+l1 -down-> l2
+l2 -down-> l3
+l3 -down-> l4
+@enduml

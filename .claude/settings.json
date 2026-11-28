@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run dev)",
+      "Bash(npm run check)",
+      "Bash(npm run typecheck)",
+      "Bash(npm run lint)",
+      "Bash(npm run test:e2e)",
+      "Bash(npm run test:e2e:*)",
+      "Bash(npm run doctor)",
+      "Bash(npm run doctor:*)",
+      "Bash(npm run db:generate)",
+      "Bash(npm run db:generate:*)",
+      "Bash(npm run db:migrate:local)",
+      "Bash(npm run db:seed:local)",
+      "Bash(npm run cf-typegen)",
+      "Bash(npm ls:*)",
+      "Bash(npx wrangler whoami)",
+      "Bash(npx wrangler d1 list)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(gh run list:*)",
+      "Bash(gh run view:*)",
+      "Bash(gh pr checks:*)"
+    ],
+    "ask": [
+      "Bash(npm run deploy:*)",
+      "Bash(npm run db:migrate:remote:*)",
+      "Bash(npx wrangler deploy:*)",
+      "Bash(npx wrangler d1 create:*)",
+      "Bash(npx wrangler d1 execute:* --remote:*)"
+    ]
+  }
+}

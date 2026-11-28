@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__APP__ インフラ構成とセキュリティ</title>
+<style>
+  :root {
+    --ink: #1f2937; --muted: #64748b; --line: #e2e8f0; --bg: #f5f6f8;
+    --navy: #1f3a5f; --blue: #1d4ed8; --blue-bg: #e8f1fb;
+    --amber-bg: #fff4e0; --amber: #8a4b00; --green-bg: #e8f6ec; --green: #1b6b34;
+    --red-bg: #fdecec; --red: #a61b1b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+    line-height: 1.8; font-size: 15px;
+  }
+  header.top { background: var(--navy); color: #fff; }
+  header.top .inner { max-width: 960px; margin: 0 auto; padding: 36px 24px 28px; }
+  header.top h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: .02em; }
+  header.top p { margin: 0; opacity: .85; font-size: 14px; }
+  main { max-width: 960px; margin: 0 auto; padding: 28px 24px 80px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 28px 32px; margin-bottom: 24px; }
+  h2 { font-size: 20px; margin: 0 0 4px; color: var(--navy); }
+  h2 .num { display: inline-block; min-width: 1.6em; color: var(--blue); }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  .figure { margin: 18px 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; text-align: center; overflow-x: auto; }
+  .figure svg { max-width: 100% !important; height: auto !important; }
+  .figure figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 12px 0; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f8fafc; color: #475569; white-space: nowrap; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: #f1f5f9; padding: 1px 5px; border-radius: 4px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .tag.high { background: var(--red-bg); color: var(--red); }
+  .tag.mid { background: var(--amber-bg); color: var(--amber); }
+  .tag.low { background: #eef2f7; color: #475569; }
+  .tag.ok { background: var(--green-bg); color: var(--green); }
+  .callout { border-left: 4px solid var(--blue); background: var(--blue-bg); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+  .callout.warn { border-color: #d97706; background: var(--amber-bg); }
+  .toc { columns: 2; padding-left: 1.2em; margin: 8px 0 0; }
+  .toc a { color: var(--blue); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  ul.check { list-style: none; padding-left: 0; }
+  ul.check li { padding-left: 1.6em; position: relative; }
+  ul.check li::before { content: "☐"; position: absolute; left: 0; color: var(--blue); }
+  footer { color: var(--muted); font-size: 12px; text-align: center; }
+  @media print {
+    body { background: #fff; }
+    section { break-inside: avoid; border: none; padding: 0 0 16px; }
+    header.top { background: #fff; color: var(--ink); border-bottom: 2px solid var(--navy); }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="inner">
+    <h1>__APP__ インフラ構成とセキュリティ</h1>
+    <p>Next.js 16 ／ Cloudflare Workers（OpenNext）／ D1 ／ Cloudflare Access　｜　Cloudflare Access を設定した後の状態を前提にしています</p>
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2>この資料について</h2>
+    <p class="lead">このアプリが、どこで動いていて、どう守られているかをまとめた資料です。</p>
+    <ol class="toc">
+      <li><a href="#arch">全体構成</a></li>
+      <li><a href="#flow">使うときの通信の流れ</a></li>
+      <li><a href="#layers">守りの層</a></li>
+      <li><a href="#data">保存しているデータ</a></li>
+      <li><a href="#deploy">公開・更新の流れ</a></li>
+      <li><a href="#risks">残っているリスクと対策</a></li>
+      <li><a href="#ops">運用チェックリスト</a></li>
+      <li><a href="#terms">用語</a></li>
+    </ol>
+    <div class="callout warn">
+      <strong>前提：</strong>Cloudflare Access で入口を守る設定が済んでいること。Access を設定しないままだと、URL を知っている人なら誰でも画面を開いてデータを書き換えられます。
+    </div>
+  </section>
+
+  <section id="arch">
+    <h2><span class="num">1</span>全体構成</h2>
+    <p class="lead">アプリ本体もデータベースも、すべて Cloudflare の上で動いています。自前で管理するサーバーはありません。</p>
+    <figure class="figure">{{01-architecture}}<figcaption>図1　全体構成</figcaption></figure>
+    <table>
+      <tr><th>部品</th><th>役割</th><th>ポイント</th></tr>
+      <tr><td>Cloudflare Access</td><td>入口の門番。許可したメールアドレスの人だけを通す</td><td>メールに届く確認コードで本人確認（Zero Trust の無料枠は50人まで）</td></tr>
+      <tr><td>Worker「__APP__」</td><td>Next.js アプリ本体。画面を作り、更新処理（Server Actions）を行う</td><td>世界中の Cloudflare の拠点で動く。OpenNext で Workers 向けに変換している</td></tr>
+      <tr><td>静的ファイル</td><td>画面の JavaScript・CSS</td><td>Worker と一緒にアップロードされ、Cloudflare から配信される</td></tr>
+      <tr><td>D1「__APP__」</td><td>データベース（SQLite）。業務データ</td><td>アジア太平洋リージョン。Worker からしか触れない</td></tr>
+      <tr><td>開発者のMac（wrangler）</td><td>アプリの公開と、DB の形の変更</td><td>今はここから手作業で公開している</td></tr>
+      <tr><td>GitHub Actions（予定）</td><td>lint・型チェック・ビルドの自動実行</td><td>設定ファイルは用意済み。リポジトリはまだ作っていない</td></tr>
+    </table>
+  </section>
+
+  <section id="flow">
+    <h2><span class="num">2</span>使うときの通信の流れ</h2>
+    <p class="lead">利用者がアプリを開いてデータを直すまでの流れです。</p>
+    <figure class="figure">{{02-request-flow}}<figcaption>図2　データを更新するときの流れ</figcaption></figure>
+    <h3>ポイント</h3>
+    <ul>
+      <li><strong>アプリより手前で止める：</strong>許可されていない人のリクエストは Access で止まり、アプリ（Worker）まで届きません。</li>
+      <li><strong>通行証：</strong>本人確認に通ると、ブラウザに通行証の Cookie（<code>CF_Authorization</code>）が付きます。有効な間はログインし直す必要がありません。期限は Access の設定で決めます。</li>
+    </ul>
+  </section>
+
+  <section id="layers">
+    <h2><span class="num">3</span>守りの層</h2>
+    <p class="lead">外側から順に、4つの層で守っています。</p>
+    <figure class="figure">{{03-security-layers}}<figcaption>図3　守りの層</figcaption></figure>
+    <table>
+      <tr><th>層</th><th>守っているもの</th><th>仕組み</th><th>設定する場所</th></tr>
+      <tr><td>① 通信</td><td>途中で見られる・書き換えられること</td><td>HTTPS（証明書は Cloudflare が自動で管理）</td><td>設定不要</td></tr>
+      <tr><td>② 入口</td><td>関係ない人が開くこと</td><td>Cloudflare Access（許可リスト＋メールの確認コード）</td><td>Cloudflare Zero Trust ダッシュボード</td></tr>
+      <tr><td>③ アプリ</td><td>おかしな入力・別サイトからの送信</td><td>入力チェック（形・範囲）、Next.js の Origin チェック</td><td>アプリのコード</td></tr>
+      <tr><td>④ データ</td><td>DB に直接つながれること・持たなくてよい個人情報</td><td>D1 は Worker のバインディング経由でしか使えない／必要と決まるまで個人情報は保存しない</td><td><code>wrangler.jsonc</code>／アプリのコード</td></tr>
+    </table>
+    <div class="callout">
+      <strong>秘密情報（パスワードや API キー）はアプリに置いていません。</strong>D1 へは Cloudflare 内部のバインディングでつながるので、接続用のパスワードがありません。<code>wrangler.jsonc</code> にあるアカウント ID とデータベース ID は、それだけでは何もできない識別子です。
+    </div>
+  </section>
+
+  <section id="data">
+    <h2><span class="num">4</span>保存しているデータ</h2>
+    <p class="lead">アプリごとに書き足す章です。テーブルと、人に関する情報の扱いを書きます。</p>
+    <table>
+      <tr><th>種類</th><th>中身</th><th>扱い</th></tr>
+      <tr><td>業務データ</td><td>（例）items：名前・数量・更新日時</td><td>許可した人なら全員が見られる・直せる</td></tr>
+      <tr><td>人に関する情報</td><td>（例）なし</td><td>保存する場合は、何を・なぜ・誰が見られるかを書く</td></tr>
+      <tr><td>持たない情報</td><td>（例）電話番号・メールアドレス</td><td>必要と決まるまで保存しない</td></tr>
+    </table>
+  </section>
+
+  <section id="deploy">
+    <h2><span class="num">5</span>公開・更新の流れ</h2>
+    <p class="lead">今は開発者のMacから手作業で公開しています。</p>
+    <figure class="figure">{{04-deploy-flow}}<figcaption>図5　公開までの流れ</figcaption></figure>
+    <ul>
+      <li><code>npm run deploy</code> は、型チェックが通らないと公開しません。</li>
+      <li>DB の形を変えたときは、先に <code>npm run db:migrate:remote</code> で本番の D1 に反映します。順番を逆にすると、新しいアプリが古い DB を読んでエラーになります。</li>
+      <li>公開すると、すぐに全員の画面が新しいバージョンになります。Cloudflare のダッシュボードから前のバージョンに戻すこともできます。</li>
+    </ul>
+  </section>
+
+  <section id="risks">
+    <h2><span class="num">6</span>残っているリスクと対策</h2>
+    <p class="lead">Access を設定したあとも残る点を、優先度の高い順に並べました。</p>
+    <table>
+      <tr><th>優先度</th><th>リスク</th><th>対策の案</th></tr>
+      <tr>
+        <td><span class="tag high">高</span></td>
+        <td><strong>Access の付け忘れ・外れ。</strong>プレビュー用 URL や、あとで追加する独自ドメインに Access が付いていないと、そこから誰でも入れる</td>
+        <td>workers.dev とプレビュー URL の両方に Access を付ける。独自ドメインを足すときは同時に Access を付け、使わない workers.dev は止める。<br>アプリ側でも Access の通行証（<code>Cf-Access-Jwt-Assertion</code>）を確かめて、二重に守る</td>
+      </tr>
+      <tr>
+        <td><span class="tag high">高</span></td>
+        <td><strong>公開に使う権限が強すぎる。</strong>開発者のMacの wrangler ログイン情報は、アカウントの全権限（Super Administrator）を持っている</td>
+        <td>公開を GitHub Actions に移し、Workers と D1 だけを触れる API トークンを使う。Mac は画面ロックとディスク暗号化を確実にする</td>
+      </tr>
+      <tr>
+        <td><span class="tag mid">中</span></td>
+        <td><strong>変更の履歴がない。</strong>残るのは最後の更新日時だけ</td>
+        <td>変更履歴のテーブルを足す（誰が：Access が付ける <code>Cf-Access-Authenticated-User-Email</code> を記録する）。誰がいつログインしたかは Access のログで確認できる</td>
+      </tr>
+      <tr>
+        <td><span class="tag mid">中</span></td>
+        <td><strong>データの消失・誤操作</strong></td>
+        <td>D1 の Time Travel で過去の時点に戻せる（戻せる期間はプランによる）。大きな作業の前には <code>wrangler d1 export</code> でバックアップを取る</td>
+      </tr>
+      <tr>
+        <td><span class="tag low">低</span></td>
+        <td><strong>確認用 API</strong>（<code>/api/health</code>）が外から呼べる</td>
+        <td>返すのは DB につながるかどうかだけ。Access の内側なので影響は小さい</td>
+      </tr>
+      <tr>
+        <td><span class="tag low">低</span></td>
+        <td><strong>使っているライブラリの脆弱性</strong></td>
+        <td><code>npm audit</code> で内容を確認し、定期的に更新する（Dependabot など）</td>
+      </tr>
+    </table>
+  </section>
+
+  <section id="ops">
+    <h2><span class="num">7</span>運用チェックリスト</h2>
+    <h3>人が増えた・減ったとき</h3>
+    <ul class="check">
+      <li>Access の許可リスト（Include → Emails）にメールアドレスを足す／消す</li>
+          </ul>
+    <h3>公開するとき</h3>
+    <ul class="check">
+      <li><code>npm run check</code> が通る</li>
+      <li>DB の形を変えたなら、先に <code>npm run db:migrate:remote</code></li>
+      <li><code>npm run deploy</code> のあと、画面が開くことと Access のログイン画面が出ることを確かめる</li>
+    </ul>
+    <h3>ときどき</h3>
+    <ul class="check">
+      <li>Access のログで、知らない人のログインやログインの失敗が続いていないか見る</li>
+      <li>ライブラリを更新する（<code>npm outdated</code> ／ <code>npm audit</code>）</li>
+      <li>D1 のバックアップを取る（<code>wrangler d1 export</code>）</li>
+    </ul>
+  </section>
+
+  <section id="terms">
+    <h2><span class="num">8</span>用語</h2>
+    <table>
+      <tr><th>用語</th><th>意味</th></tr>
+      <tr><td>Cloudflare Workers</td><td>Cloudflare の世界中の拠点でプログラムを動かすサービス。サーバーの管理がいらない</td></tr>
+      <tr><td>OpenNext</td><td>Next.js のアプリを Workers で動く形に変換する道具</td></tr>
+      <tr><td>D1</td><td>Cloudflare のデータベース（中身は SQLite）</td></tr>
+      <tr><td>バインディング</td><td>Worker から D1 などを使うための、Cloudflare 内部の接続。パスワードがいらない</td></tr>
+      <tr><td>Cloudflare Access</td><td>アプリの手前で本人確認をして、許可した人だけを通す仕組み（Zero Trust の機能の一つ）</td></tr>
+      <tr><td>Server Actions</td><td>Next.js で、画面のボタンからサーバー側の更新処理を呼び出す仕組み</td></tr>
+      <tr><td>マイグレーション</td><td>DB の表の形を変える手順書（SQL）。<code>migrations/</code> フォルダにある</td></tr>
+      <tr><td>wrangler</td><td>Cloudflare Workers を公開・管理するためのコマンド</td></tr>
+    </table>
+  </section>
+
+  <footer>図は PlantUML で作成（元のファイルは <code>docs/diagrams/*.puml</code>）。</footer>
+</main>
+</body>
+</html>
